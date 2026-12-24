@@ -13,10 +13,15 @@ jobs:
   build:
     runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Show Xcode version (runner default)
-        run: xcodebuild -version
+      - name: Select newest Xcode (the project uses the macOS 27 SDK)
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -z "$XCODE" ] && XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
 
       - name: Build SwiftUpdater
         working-directory: UpdaterScripts/SwiftUpdater
