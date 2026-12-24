@@ -1478,8 +1478,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         var options: NSApplication.PresentationOptions = []
         if shouldHideMenuBar {
             if appStore.revealSystemUIAtEdges {
-                options.insert(.autoHideDock)
-                options.insert(.autoHideMenuBar)
+                // Don't let macOS hide them: the launcher window covers the
+                // menu bar and Dock, and steps below them while the pointer
+                // is at a screen edge (see tickEdgeReveal()).
             } else {
                 options.insert(.hideDock)
                 options.insert(.hideMenuBar)
@@ -1490,13 +1491,77 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         if options != NSApp.presentationOptions {
             NSApp.presentationOptions = options
         }
+        updateEdgeRevealMonitor()
         updateWindowLevelForSystemUI()
+    }
+
+    // MARK: - Reveal menu bar and Dock at screen edges
+
+    private var edgeRevealTimer: Timer?
+    private var isEdgeRevealActive = false
+
+    private var shouldMonitorScreenEdges: Bool {
+        appStore.revealSystemUIAtEdges && appStore.hideMenuBar && appStore.isFullscreenMode && windowIsVisible
+    }
+
+    private func updateEdgeRevealMonitor() {
+        if shouldMonitorScreenEdges {
+            guard edgeRevealTimer == nil else { return }
+            let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tickEdgeReveal() }
+            }
+            // .common keeps it running during drags (event tracking mode).
+            RunLoop.main.add(timer, forMode: .common)
+            edgeRevealTimer = timer
+        } else {
+            edgeRevealTimer?.invalidate()
+            edgeRevealTimer = nil
+            isEdgeRevealActive = false
+        }
+    }
+
+    /// Steps the launcher below the menu bar and Dock while the pointer is at
+    /// a screen edge, and back on top once it leaves that edge's area.
+    private func tickEdgeReveal() {
+        guard shouldMonitorScreenEdges, let window, let screen = window.screen ?? NSScreen.main else {
+            updateEdgeRevealMonitor()
+            return
+        }
+        let point = NSEvent.mouseLocation
+        let frame = screen.frame
+        let visible = screen.visibleFrame
+        guard frame.insetBy(dx: -1, dy: -1).contains(point) else { return }
+
+        let edge: CGFloat = 2
+        let topBand = max(frame.maxY - visible.maxY, 30)
+        let bottomBand = max(visible.minY - frame.minY, 90)
+        let leftBand = max(visible.minX - frame.minX, 90)
+        let rightBand = max(frame.maxX - visible.maxX, 90)
+        // The Dock can sit at the bottom, left or right; only watch its side.
+        let dockOnLeft = visible.minX - frame.minX > 1
+        let dockOnRight = frame.maxX - visible.maxX > 1
+        let dockAtBottom = !dockOnLeft && !dockOnRight
+
+        let atEdge = point.y >= frame.maxY - edge
+            || (dockAtBottom && point.y <= frame.minY + edge)
+            || (dockOnLeft && point.x <= frame.minX + edge)
+            || (dockOnRight && point.x >= frame.maxX - edge)
+        let inBand = point.y >= frame.maxY - topBand
+            || (dockAtBottom && point.y <= frame.minY + bottomBand)
+            || (dockOnLeft && point.x <= frame.minX + leftBand)
+            || (dockOnRight && point.x >= frame.maxX - rightBand)
+
+        let active = isEdgeRevealActive ? inBand : atEdge
+        if active != isEdgeRevealActive {
+            isEdgeRevealActive = active
+            updateWindowLevelForSystemUI()
+        }
     }
 
     private func updateWindowLevelForSystemUI() {
         guard let window else { return }
         let shouldCoverMenuBar = appStore.hideMenuBar && appStore.isFullscreenMode && windowIsVisible
-            && activeModalDialogCount == 0 && !appStore.revealSystemUIAtEdges
+            && activeModalDialogCount == 0 && !isEdgeRevealActive
         let targetLevel: NSWindow.Level = shouldCoverMenuBar
             ? NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
             : .floating
