@@ -1608,7 +1608,7 @@ final class AppStore: ObservableObject {
     static let revealSystemUIAtEdgesKey = "revealSystemUIAtEdges"
 
     @Published var revealSystemUIAtEdges: Bool = {
-        UserDefaults.standard.object(forKey: AppStore.revealSystemUIAtEdgesKey) as? Bool ?? false
+        UserDefaults.standard.object(forKey: AppStore.revealSystemUIAtEdgesKey) as? Bool ?? true
     }() {
         didSet {
             guard revealSystemUIAtEdges != oldValue else { return }
