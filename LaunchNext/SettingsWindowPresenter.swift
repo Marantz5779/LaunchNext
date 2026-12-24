@@ -28,11 +28,25 @@ final class SettingsWindowPresenter: NSObject, NSWindowDelegate {
             return
         }
 
-        let hosting = NSHostingController(rootView: SettingsView(appStore: appStore))
-        let window = NSWindow(contentViewController: hosting)
-        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
+        let hosting = NSHostingController(rootView: SettingsWindowRoot(appStore: appStore))
+        // Frameless, like the old sheet: no title bar, no close/minimize/zoom
+        // buttons (Settings has its own close button) and no "Untitled" title.
+        let window = SettingsPanelWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 680),
+            styleMask: [.borderless, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentViewController = hosting
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        if let contentView = window.contentView {
+            contentView.wantsLayer = true
+            contentView.layer?.cornerRadius = 16
+            contentView.layer?.cornerCurve = .continuous
+            contentView.layer?.masksToBounds = true
+        }
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
@@ -88,5 +102,30 @@ final class SettingsWindowPresenter: NSObject, NSWindowDelegate {
         }
         // Give focus back to the launcher.
         AppDelegate.shared?.launchpadWindow?.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// A borderless window can't become key by default; Settings needs to so
+/// its text fields and shortcuts work.
+private final class SettingsPanelWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+/// Settings plus a strip along the top edge that drags the window, since a
+/// frameless window has no title bar to grab. The strip stops short of the
+/// close button on the right.
+private struct SettingsWindowRoot: View {
+    @ObservedObject var appStore: AppStore
+
+    var body: some View {
+        SettingsView(appStore: appStore)
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
+                    .gesture(WindowDragGesture())
+                    .padding(.trailing, 90)
+            }
     }
 }
