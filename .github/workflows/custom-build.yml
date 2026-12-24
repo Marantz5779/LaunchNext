@@ -1,0 +1,41 @@
+name: Custom build (unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [custom-margins-build]
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Build SwiftUpdater
+        working-directory: UpdaterScripts/SwiftUpdater
+        run: swift build --configuration release --arch arm64 --arch x86_64 --product SwiftUpdater
+
+      - name: Build LaunchNext (ad-hoc signed)
+        run: |
+          xcodebuild -project LaunchNext.xcodeproj -scheme LaunchNext -configuration Release \
+            -derivedDataPath build \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO ENABLE_CODE_COVERAGE=NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            clean build
+
+      - name: Zip app
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/LaunchNext.app dist/LaunchNext-custom.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaunchNext-custom
+          path: dist/LaunchNext-custom.zip
