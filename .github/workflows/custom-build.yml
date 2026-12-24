@@ -1,5 +1,9 @@
 name: Custom build (unsigned)
 
+concurrency:
+  group: custom-build
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
@@ -11,11 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select newest Xcode
-        run: |
-          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+      - name: Show Xcode version (runner default)
+        run: xcodebuild -version
 
       - name: Build SwiftUpdater
         working-directory: UpdaterScripts/SwiftUpdater
