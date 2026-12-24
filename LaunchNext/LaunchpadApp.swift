@@ -1532,7 +1532,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         let visible = screen.visibleFrame
         guard frame.insetBy(dx: -1, dy: -1).contains(point) else { return }
 
-        let edge: CGFloat = 2
+        // The menu bar shows right at the top edge; the Dock a little
+        // earlier, so it's easier to reach (also while dragging an app).
+        let topEdge: CGFloat = 2
+        let dockEdge: CGFloat = 12
         let topBand = max(frame.maxY - visible.maxY, 30)
         let bottomBand = max(visible.minY - frame.minY, 90)
         let leftBand = max(visible.minX - frame.minX, 90)
@@ -1542,10 +1545,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         let dockOnRight = frame.maxX - visible.maxX > 1
         let dockAtBottom = !dockOnLeft && !dockOnRight
 
-        let atEdge = point.y >= frame.maxY - edge
-            || (dockAtBottom && point.y <= frame.minY + edge)
-            || (dockOnLeft && point.x <= frame.minX + edge)
-            || (dockOnRight && point.x >= frame.maxX - edge)
+        let atEdge = point.y >= frame.maxY - topEdge
+            || (dockAtBottom && point.y <= frame.minY + dockEdge)
+            || (dockOnLeft && point.x <= frame.minX + dockEdge)
+            || (dockOnRight && point.x >= frame.maxX - dockEdge)
         let inBand = point.y >= frame.maxY - topBand
             || (dockAtBottom && point.y <= frame.minY + bottomBand)
             || (dockOnLeft && point.x <= frame.minX + leftBand)
