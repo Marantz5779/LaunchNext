@@ -377,8 +377,19 @@ struct LaunchpadView: View {
         .animation(.easeInOut(duration: 0.2), value: appStore.showFPSOverlay)
     }
 
-    // Split in two so older Swift compilers can type-check the modifier chain.
-    private var launchpadEventBoundView: some View {
+    // Split up so older Swift compilers can type-check the modifier chain.
+    private var launchpadWindowResizePublisher: AnyPublisher<Notification, Never> {
+        NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)
+            .merge(with: NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification))
+            .filter { notification in
+                guard let window = notification.object as? NSWindow else { return false }
+                return window === AppDelegate.shared?.launchpadWindow
+            }
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+            .eraseToAnyPublisher()
+    }
+
+    private var launchpadEventBoundViewPart2: some View {
         launchpadEventBoundViewCore
          .onChange(of: appStore.items) {
              clampSelectionAndPageToResults()
@@ -417,18 +428,16 @@ struct LaunchpadView: View {
              guard (old == .unfiltered) != (new == .unfiltered) else { return }
              refreshBackgroundImage(reason: .settingsChanged)
          }
-         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)
-             .merge(with: NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification))
-             .filter { notification in
-                 guard let window = notification.object as? NSWindow else { return false }
-                 return window === AppDelegate.shared?.launchpadWindow
-             }
-             .debounce(for: .milliseconds(200), scheduler: RunLoop.main)) { notification in
+         .onReceive(launchpadWindowResizePublisher) { notification in
              guard appStore.backgroundImageEnabled, appStore.launchpadBackgroundStyle == .unfiltered,
                    let window = notification.object as? NSWindow,
                    window === AppDelegate.shared?.launchpadWindow, !window.inLiveResize else { return }
              refreshBackgroundImage(reason: .viewportChanged)
          }
+    }
+
+    private var launchpadEventBoundViewPart3: some View {
+        launchpadEventBoundViewPart2
          .onReceive(NotificationCenter.default.publisher(for: .wallpaperCapturePermissionChanged)) { _ in
              refreshBackgroundImage(reason: .settingsChanged)
          }
@@ -445,6 +454,10 @@ struct LaunchpadView: View {
              refreshBackgroundImage(reason: .settingsChanged)
          }
 
+    }
+
+    private var launchpadEventBoundView: some View {
+        launchpadEventBoundViewPart3
            .onAppear {
               if !appStore.shouldShowOnboarding {
                   appStore.performInitialScanIfNeeded()
