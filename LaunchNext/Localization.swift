@@ -114,6 +114,7 @@ enum LocalizationKey: String {
     case gestureFingerCountTitle
     case gestureFingerCountFour
     case gestureFingerCountFive
+    case gestureFingerCountFourOrFive
     case gestureTapActionOff
     case gestureTapActionOpen
     case gestureTapActionToggle
@@ -728,6 +729,7 @@ final class LocalizationManager {
                 .gestureFingerCountTitle: "Gesture fingers",
                 .gestureFingerCountFour: "4 fingers",
                 .gestureFingerCountFive: "5 fingers",
+                .gestureFingerCountFourOrFive: "4 or 5 fingers",
                 .gestureTapActionOff: "Off",
                 .gestureTapActionOpen: "Open",
                 .gestureTapActionToggle: "Toggle",
