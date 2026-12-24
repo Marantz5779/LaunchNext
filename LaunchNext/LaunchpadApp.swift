@@ -1459,13 +1459,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
     }
 
     private func bindSystemUIVisibility() {
-        Publishers.CombineLatest3(
+        Publishers.CombineLatest4(
             appStore.$hideDock.removeDuplicates(),
             appStore.$hideMenuBar.removeDuplicates(),
-            appStore.$isFullscreenMode.removeDuplicates()
+            appStore.$isFullscreenMode.removeDuplicates(),
+            appStore.$revealSystemUIAtEdges.removeDuplicates()
         )
             .receive(on: RunLoop.main)
-            .sink { [weak self] _, _, _ in
+            .sink { [weak self] _, _, _, _ in
                 self?.updateSystemUIVisibility()
             }
             .store(in: &cancellables)
@@ -1476,8 +1477,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         let shouldHideMenuBar = appStore.hideMenuBar && appStore.isFullscreenMode && windowIsVisible
         var options: NSApplication.PresentationOptions = []
         if shouldHideMenuBar {
-            options.insert(.hideDock)
-            options.insert(.hideMenuBar)
+            if appStore.revealSystemUIAtEdges {
+                options.insert(.autoHideDock)
+                options.insert(.autoHideMenuBar)
+            } else {
+                options.insert(.hideDock)
+                options.insert(.hideMenuBar)
+            }
         } else if shouldHideDock {
             options.insert(.autoHideDock)
         }
@@ -1490,7 +1496,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
     private func updateWindowLevelForSystemUI() {
         guard let window else { return }
         let shouldCoverMenuBar = appStore.hideMenuBar && appStore.isFullscreenMode && windowIsVisible
-            && activeModalDialogCount == 0
+            && activeModalDialogCount == 0 && !appStore.revealSystemUIAtEdges
         let targetLevel: NSWindow.Level = shouldCoverMenuBar
             ? NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
             : .floating

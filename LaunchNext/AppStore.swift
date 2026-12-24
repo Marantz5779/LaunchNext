@@ -1601,6 +1601,21 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// When the menu bar is hidden in fullscreen, let macOS reveal the menu bar
+    /// and Dock when the pointer reaches the top or bottom edge of the screen
+    /// (auto-hide) instead of hiding them completely. This also lets apps be
+    /// dragged onto the Dock while the menu bar is hidden.
+    static let revealSystemUIAtEdgesKey = "revealSystemUIAtEdges"
+
+    @Published var revealSystemUIAtEdges: Bool = {
+        UserDefaults.standard.object(forKey: AppStore.revealSystemUIAtEdgesKey) as? Bool ?? false
+    }() {
+        didSet {
+            guard revealSystemUIAtEdges != oldValue else { return }
+            UserDefaults.standard.set(revealSystemUIAtEdges, forKey: Self.revealSystemUIAtEdgesKey)
+        }
+    }
+
     @Published var hideMenuBar: Bool = {
         if UserDefaults.standard.object(forKey: AppStore.hideMenuBarKey) == nil { return false }
         return UserDefaults.standard.bool(forKey: AppStore.hideMenuBarKey)
