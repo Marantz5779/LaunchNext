@@ -9,6 +9,9 @@ on:
   push:
     branches: [custom-margins-build]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-26-intel
@@ -45,3 +48,13 @@ jobs:
         with:
           name: LaunchNext-custom
           path: dist/LaunchNext-custom.zip
+
+      - name: Publish as a pre-release in this fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete custom-build --yes --cleanup-tag || true
+          gh release create custom-build dist/LaunchNext-custom.zip \
+            --prerelease --target "${GITHUB_SHA}" \
+            --title "LaunchNext custom build" \
+            --notes "Unsigned personal build from ${GITHUB_SHA}."
