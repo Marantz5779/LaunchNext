@@ -345,7 +345,7 @@ struct LaunchpadView: View {
          }
     }
 
-    private var launchpadEventBoundView: some View {
+    private var launchpadEventBoundViewCore: some View {
         launchpadBaseView
         .onChange(of: appStore.isSetting, initial: true) { _, visible in
             SettingsWindowPresenter.shared.update(isPresented: visible, appStore: appStore)
@@ -375,6 +375,11 @@ struct LaunchpadView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: appStore.showFPSOverlay)
+    }
+
+    // Split in two so older Swift compilers can type-check the modifier chain.
+    private var launchpadEventBoundView: some View {
+        launchpadEventBoundViewCore
          .onChange(of: appStore.items) {
              clampSelectionAndPageToResults()
           }
