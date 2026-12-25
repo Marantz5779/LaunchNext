@@ -1497,14 +1497,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
 
     // MARK: - Reveal menu bar and Dock at screen edges
 
-    private enum EdgeReveal { case none, menuBar, dock }
-
     private var edgeRevealTimer: Timer?
-    private var edgeReveal: EdgeReveal = .none
-    private var isEdgeRevealActive: Bool { edgeReveal != .none }
-    /// While only the Dock is shown, this covers the menu bar with a copy of
-    /// the launcher's own top strip, so the menu bar stays hidden.
-    private var menuBarCoverWindow: NSWindow?
+    private var isEdgeRevealActive = false
 
     private var shouldMonitorScreenEdges: Bool {
         appStore.revealSystemUIAtEdges && appStore.hideMenuBar && appStore.isFullscreenMode && windowIsVisible
@@ -1522,8 +1516,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         } else {
             edgeRevealTimer?.invalidate()
             edgeRevealTimer = nil
-            edgeReveal = .none
-            hideMenuBarCover()
+            isEdgeRevealActive = false
         }
     }
 
@@ -1552,88 +1545,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSGestureR
         let dockOnRight = frame.maxX - visible.maxX > 1
         let dockAtBottom = !dockOnLeft && !dockOnRight
 
-        let atTopEdge = point.y >= frame.maxY - topEdge
-        let atDockEdge = (dockAtBottom && point.y <= frame.minY + dockEdge)
+        let atEdge = point.y >= frame.maxY - topEdge
+            || (dockAtBottom && point.y <= frame.minY + dockEdge)
             || (dockOnLeft && point.x <= frame.minX + dockEdge)
             || (dockOnRight && point.x >= frame.maxX - dockEdge)
-        let inTopBand = point.y >= frame.maxY - topBand
-        let inDockBand = (dockAtBottom && point.y <= frame.minY + bottomBand)
+        let inBand = point.y >= frame.maxY - topBand
+            || (dockAtBottom && point.y <= frame.minY + bottomBand)
             || (dockOnLeft && point.x <= frame.minX + leftBand)
             || (dockOnRight && point.x >= frame.maxX - rightBand)
 
-        let next: EdgeReveal
-        switch edgeReveal {
-        case .none:
-            next = atTopEdge ? .menuBar : (atDockEdge ? .dock : .none)
-        case .menuBar:
-            next = inTopBand ? .menuBar : (atDockEdge ? .dock : .none)
-        case .dock:
-            next = inDockBand ? .dock : (atTopEdge ? .menuBar : .none)
+        let active = isEdgeRevealActive ? inBand : atEdge
+        if active != isEdgeRevealActive {
+            isEdgeRevealActive = active
+            updateWindowLevelForSystemUI()
         }
-        guard next != edgeReveal else { return }
-
-        if next == .dock {
-            // Copy the launcher's top strip while it still covers the menu bar.
-            showMenuBarCover(on: screen)
-        }
-        edgeReveal = next
-        updateWindowLevelForSystemUI()
-        if next != .dock {
-            hideMenuBarCover()
-        }
-    }
-
-    private func showMenuBarCover(on screen: NSScreen) {
-        guard let window, let contentView = window.contentView else { return }
-        let frame = screen.frame
-        let menuBarHeight = max(frame.maxY - screen.visibleFrame.maxY, 24)
-        let stripInScreen = NSRect(x: frame.minX, y: frame.maxY - menuBarHeight,
-                                   width: frame.width, height: menuBarHeight)
-
-        let cover: NSWindow
-        if let existing = menuBarCoverWindow {
-            cover = existing
-            cover.setFrame(stripInScreen, display: false)
-        } else {
-            cover = NSWindow(contentRect: stripInScreen, styleMask: [.borderless],
-                             backing: .buffered, defer: false)
-            cover.isOpaque = false
-            cover.backgroundColor = .clear
-            cover.hasShadow = false
-            cover.isReleasedWhenClosed = false
-            cover.ignoresMouseEvents = false   // swallow clicks meant for the hidden menu bar
-            cover.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            menuBarCoverWindow = cover
-        }
-        cover.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
-
-        // Blur as a base (shows through where the copy is transparent, e.g. a
-        // glass background), with the launcher's own pixels on top.
-        let container = NSView(frame: NSRect(origin: .zero, size: stripInScreen.size))
-        let blur = NSVisualEffectView(frame: container.bounds)
-        blur.material = .fullScreenUI
-        blur.blendingMode = .behindWindow
-        blur.state = .active
-        blur.autoresizingMask = [.width, .height]
-        container.addSubview(blur)
-
-        let stripInView = contentView.convert(window.convertFromScreen(stripInScreen), from: nil)
-        if let rep = contentView.bitmapImageRepForCachingDisplay(in: stripInView) {
-            contentView.cacheDisplay(in: stripInView, to: rep)
-            let image = NSImage(size: stripInView.size)
-            image.addRepresentation(rep)
-            let imageView = NSImageView(frame: container.bounds)
-            imageView.image = image
-            imageView.imageScaling = .scaleAxesIndependently
-            imageView.autoresizingMask = [.width, .height]
-            container.addSubview(imageView)
-        }
-        cover.contentView = container
-        cover.orderFrontRegardless()
-    }
-
-    private func hideMenuBarCover() {
-        menuBarCoverWindow?.orderOut(nil)
     }
 
     private func updateWindowLevelForSystemUI() {
